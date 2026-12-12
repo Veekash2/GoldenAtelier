@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Logo from './Logo.jsx'
+import SellerTerms from './SellerTerms.jsx'
 import {
   COLLECTIONS, PHOTOS, START_BID, rand, COMMISSION, HOUSE, SORTS, POPULAR_SEARCHES, STOCK_SITES,
   PRINT_SIZES, PRINT_FINISHES, printPrice, LICENCES, MEMBERSHIPS, WORKSHOPS,
@@ -605,6 +606,9 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
           {tab === 'print' && <PrintTab photo={photo} store={store} />}
           {tab === 'licence' && <LicenceTab photo={photo} store={store} />}
           <p className="muted small demo-note">Demo: saved in this browser only. No payment is taken.</p>
+          <p className="small">
+            Is this your photo? <a href="#seller-terms" onClick={onClose}>Report a copyright problem</a>
+          </p>
         </div>
       </div>
     </div>
@@ -1039,6 +1043,7 @@ function SellWithUs({ store }) {
           <li><strong>Your name on every photo</strong>Buyers see who took it</li>
           <li><strong>Non-exclusive</strong>Keep selling on other sites too</li>
         </ul>
+        <a className="link terms-link" href="#seller-terms">Read the Seller Terms &amp; Conditions →</a>
       </div>
 
       {listed ? (
@@ -1104,7 +1109,10 @@ function SellWithUs({ store }) {
           )}
           <label className="check">
             <input type="checkbox" checked={form.rights} onChange={set('rights')} />
-            <span>I took this photo, I own the rights, and I have model releases for any recognisable people.</span>
+            <span>
+              I took this photo, I own the rights, I have model releases for any recognisable people, and I agree to
+              the <a href="#seller-terms" target="_blank" rel="noopener">Seller Terms &amp; Conditions</a>.
+            </span>
           </label>
           {err('rights')}
           {store.storageFull && <p className="error">This browser's demo storage is full. Remove one of your listings in My profile.</p>}
@@ -1355,6 +1363,27 @@ function BookingForm() {
 
 /* ---------- app ---------- */
 
+// Tiny hash router: #seller-terms shows the terms page, any other hash is a section of the home page.
+const pageFor = (hash) => (hash.startsWith('#seller-terms') ? 'terms' : 'home')
+
+function useHashPage() {
+  const [page, setPage] = useState(() => pageFor(window.location.hash))
+  useEffect(() => {
+    const onHash = () => {
+      const next = pageFor(window.location.hash)
+      setPage(next)
+      // after the page swaps, jump to the right place
+      requestAnimationFrame(() => {
+        if (next === 'terms') window.scrollTo(0, 0)
+        else document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
+      })
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  return page
+}
+
 export default function App() {
   const now = useNow()
   const store = useStore()
@@ -1362,6 +1391,7 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [checkout, setCheckout] = useState(null)
   const [query, setQuery] = useState('')
+  const page = useHashPage()
 
   const name = store.state.name.trim()
   const alerts = store.allPhotos.filter((p) => {
@@ -1374,6 +1404,11 @@ export default function App() {
     <>
       <Header alerts={alerts} member={store.member} onProfile={() => setProfileOpen(true)} />
       <PaymentBanner />
+      {page === 'terms' ? (
+        <main>
+          <SellerTerms />
+        </main>
+      ) : (
       <main>
         <Hero query={query} setQuery={setQuery} count={store.allPhotos.length} />
         <HowItWorks />
@@ -1401,9 +1436,13 @@ export default function App() {
           </ul>
         </section>
       </main>
+      )}
       <footer id="contact">
         <Logo size={80} />
         <p>hello@thegoldenatelier.co.za</p>
+        <p className="footer-links">
+          <a href="#sell">Sell your photos</a> · <a href="#seller-terms">Seller Terms &amp; Conditions</a>
+        </p>
         <p className="muted small">© {new Date().getFullYear()} The Golden Atelier · South Africa</p>
       </footer>
 

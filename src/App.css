@@ -2113,3 +2113,125 @@ section[id] {
 .terms > .eyebrow {
   display: block;
 }
+
+/* ---------- copyright safeguards ---------- */
+.wm {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.frame .wm {
+  inset: 14px;
+}
+.wm span {
+  transform: rotate(-24deg);
+  color: rgba(255, 255, 255, 0.42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+}
+.modal-media {
+  position: relative;
+  min-height: 0;
+}
+.modal-media .modal-img {
+  width: 100%;
+  height: 100%;
+}
+.modal-media .wm span {
+  font-size: 1.2rem;
+}
+img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+.photo-check {
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  border-left: 3px solid #2d6a43;
+  border-radius: 0;
+  background: #f1f7f2;
+  font-size: 0.9rem;
+}
+.photo-check.warn {
+  border-left-color: #b7791f;
+  background: #fdf6e7;
+}
+.photo-check ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.photo-check li {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.photo-check li > span {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #fff;
+}
+.ok-item > span {
+  background: #2d6a43;
+}
+.warn-item > span {
+  background: #b7791f;
+}
+.photo-check p {
+  margin: 0;
+}
+.review-note {
+  color: #8a5a12;
+}
+.review-note a {
+  color: var(--green);
+}
+.report-line {
+  margin-top: 10px;
+}
+.link.inline {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  text-decoration: underline;
+  font-size: inherit;
+}
+.report-box {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e6dcc6;
+}
+.report-box > strong {
+  display: block;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  color: var(--green);
+}
+@media (max-width: 640px) {
+  .frame .wm {
+    inset: 6px;
+  }
+  .frame .wm span {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+  }
+  .modal-media .modal-img {
+    height: 38vh;
+  }
+}

@@ -7,6 +7,7 @@ import {
   EVENT_TYPES, PORTFOLIO, PROVINCES,
 } from './photos.js'
 import { useStore, topBid, minNext, isClosed, buyNowOpen, statusFor, shrinkImage } from './store.js'
+import { inspectPhoto, checkPhoto, REVERSE_SEARCH } from './copyright.js'
 import { isConnected, endpoint, orderPayment, membershipPayment, submitToPayFast } from './payfast.js'
 import './App.css'
 
@@ -52,8 +53,32 @@ function Photo({ src, alt, label, className }) {
         <small>Photo coming soon</small>
       </div>
     )
-  return <img className={className} src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={alt}
+      loading="lazy"
+      draggable={false}
+      onContextMenu={(e) => e.preventDefault()}
+      onError={() => setFailed(true)}
+    />
+  )
 }
+
+// Visible watermark over previews, so photos can't simply be screenshotted and resold.
+function Watermark({ by }) {
+  return (
+    <div className="wm" aria-hidden="true">
+      <span>© {by || HOUSE}</span>
+      <span>THE GOLDEN ATELIER</span>
+      <span>© {by || HOUSE}</span>
+    </div>
+  )
+}
+
+// Only photos that passed review and have no open copyright report are shown to buyers.
+const isPublic = (p, a) => a && !a.reported && (p.status ?? 'live') === 'live'
 
 function Price({ full, discount }) {
   if (!discount) return <span className="price">{rand(full)}</span>
@@ -231,7 +256,7 @@ function Auctions({ store, onOpen, now, query = '', setQuery }) {
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const list = store.allPhotos
-    .filter((p) => auctions[p.id])
+    .filter((p) => isPublic(p, auctions[p.id]))
     .filter((p) => filter === 'All' || p.collection === filter)
     .filter((p) => matches(p, words))
     .filter((p) => !buyNowOnly || buyNowOpen(p, auctions[p.id], now))
@@ -315,6 +340,7 @@ function Auctions({ store, onOpen, now, query = '', setQuery }) {
             <button key={p.id} className="card" onClick={() => onOpen(p)}>
               <div className="frame">
                 <Photo src={p.img} alt={p.title} label={p.title} />
+                <Watermark by={p.photographer} />
                 <span className={`timer ${closed ? 'ended' : soon ? 'soon' : ''}`}>
                   {a.sold ? 'Sold · bought now' : closed ? 'Auction ended' : `Ends in ${timeLeft(a.endsAt, now)}`}
                 </span>
@@ -575,6 +601,75 @@ function LicenceTab({ photo, store }) {
   )
 }
 
+function ReportCopyright({ photo, store, onDone }) {
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ name: '', email: '', proof: '', good: false })
+  const [errors, setErrors] = useState({})
+  const [sent, setSent] = useState(false)
+  const set = (k) => (e) => {
+    setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+    setErrors({ ...errors, [k]: undefined })
+  }
+
+  if (!open)
+    return (
+      <p className="small report-line">
+        Is this your photo? <button className="link inline" onClick={() => setOpen(true)}>Report a copyright problem</button>
+      </p>
+    )
+  if (sent)
+    return (
+      <div className="report-box">
+        <strong>Thank you. We've received your report.</strong>
+        <p className="small">
+          The photo is now hidden from buyers and any payout to the seller is on hold while we investigate. We'll email
+          you within 2 working days.
+        </p>
+        <button className="link" onClick={onDone}>Close</button>
+      </div>
+    )
+
+  const submit = (e) => {
+    e.preventDefault()
+    const errs = {}
+    if (!f.name.trim()) errs.name = 'Enter your full name'
+    if (!/^\S+@\S+\.\S+$/.test(f.email)) errs.email = 'Enter a valid email'
+    if (f.proof.trim().length < 10) errs.proof = 'Tell us how you can show it is yours (e.g. a link to the original, or that you have the camera file)'
+    if (!f.good) errs.good = 'Please confirm this statement'
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+    store.reportPhoto(photo.id, { name: f.name.trim(), email: f.email.trim(), proof: f.proof.trim() })
+    setSent(true)
+  }
+  const err = (k) => errors[k] && <span className="error">{errors[k]}</span>
+
+  return (
+    <form className="report-box" onSubmit={submit} noValidate>
+      <strong>Report a copyright problem</strong>
+      <p className="small muted">
+        A take-down notice under section 77 of the ECT Act. See our{' '}
+        <a href="#seller-terms" onClick={onDone}>Seller Terms</a>.
+      </p>
+      <label className="field">Your full name<input value={f.name} onChange={set('name')} />{err('name')}</label>
+      <label className="field">Your email<input type="email" value={f.email} onChange={set('email')} />{err('email')}</label>
+      <label className="field">
+        How can you show this photo is yours?
+        <textarea rows={3} value={f.proof} onChange={set('proof')} placeholder="Link to where you published it first, or say you have the original camera file" />
+        {err('proof')}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={f.good} onChange={set('good')} />
+        <span>I believe in good faith that this photo is being used without my permission, and the information I've given is true.</span>
+      </label>
+      {err('good')}
+      <div className="buy-row">
+        <button type="button" className="link" onClick={() => setOpen(false)}>Cancel</button>
+        <button className="btn green" type="submit">Send report</button>
+      </div>
+    </form>
+  )
+}
+
 function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
   const [tab, setTab] = useState(initialTab)
   useEscape(onClose)
@@ -588,7 +683,10 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
     <div className="overlay" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={photo.title} onClick={(e) => e.stopPropagation()}>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
-        <Photo src={photo.img} alt={photo.title} label={photo.title} className="modal-img" />
+        <div className="modal-media">
+          <Photo src={photo.img} alt={photo.title} label={photo.title} className="modal-img" />
+          <Watermark by={photo.photographer} />
+        </div>
         <div className="modal-body">
           <span className="eyebrow">
             {photo.collection} · {photo.location}
@@ -606,9 +704,7 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
           {tab === 'print' && <PrintTab photo={photo} store={store} />}
           {tab === 'licence' && <LicenceTab photo={photo} store={store} />}
           <p className="muted small demo-note">Demo: saved in this browser only. No payment is taken.</p>
-          <p className="small">
-            Is this your photo? <a href="#seller-terms" onClick={onClose}>Report a copyright problem</a>
-          </p>
+          <ReportCopyright photo={photo} store={store} onDone={onClose} />
         </div>
       </div>
     </div>
@@ -842,6 +938,8 @@ function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
                 const closed = isClosed(a, now)
                 const top = topBid(a)
                 const salePrice = a.sold ? a.sold.price : closed && top ? top : null
+                const inReview = p.status === 'review'
+                const reported = Boolean(a.reported)
                 return (
                   <li key={p.id}>
                     <Photo src={p.img} alt="" className="thumb" />
@@ -852,15 +950,44 @@ function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
                           ? <>Sold for {rand(salePrice)} · you get <b>{rand(salePrice * KEEP)}</b></>
                           : <>Top bid {rand(top ?? START_BID)} · {a.bids.length} bids</>}
                       </span>
-                      <span className="muted small">
-                        {closed ? (salePrice ? 'Sold' : 'Ended, no bids') : `Ends in ${timeLeft(a.endsAt, now)}`}
-                        {!salePrice && ` · if it sells now you'd get ${rand((top ?? START_BID) * KEEP)}`}
-                      </span>
+                      {inReview ? (
+                        <span className="review-note small">
+                          In review before going live: {p.check?.flags?.join(' ') || 'manual check'}
+                          <span className="muted">
+                            {' '}Staff check with:{' '}
+                            {REVERSE_SEARCH.map((r, i) => (
+                              <span key={r.name}>
+                                {i > 0 && ' · '}
+                                <a href={r.url} target="_blank" rel="noopener noreferrer">{r.name}</a>
+                              </span>
+                            ))}
+                          </span>
+                        </span>
+                      ) : reported ? (
+                        <span className="review-note small">
+                          Copyright report received. Hidden from buyers and payout on hold while we check it.
+                        </span>
+                      ) : (
+                        <span className="muted small">
+                          {closed ? (salePrice ? 'Sold' : 'Ended, no bids') : `Ends in ${timeLeft(a.endsAt, now)}`}
+                          {!salePrice && ` · if it sells now you'd get ${rand((top ?? START_BID) * KEEP)}`}
+                        </span>
+                      )}
                     </div>
                     <div className="bid-side">
-                      <span className={`badge-status ${salePrice ? 'won' : closed ? 'lost' : 'winning'}`}>
-                        {salePrice ? 'Sold' : closed ? 'Unsold' : 'Live'}
+                      <span className={`badge-status ${reported || inReview ? 'outbid' : salePrice ? 'won' : closed ? 'lost' : 'winning'}`}>
+                        {reported ? 'On hold' : inReview ? 'In review' : salePrice ? 'Sold' : closed ? 'Unsold' : 'Live'}
                       </span>
+                      {inReview && (
+                        <button className="link small" onClick={() => store.approveUpload(p.id)} title="Demo: in real life a staff member approves this">
+                          Approve (staff demo)
+                        </button>
+                      )}
+                      {reported && (
+                        <button className="link small" onClick={() => store.clearReport(p.id)} title="Demo: in real life staff resolve the report">
+                          Resolve (staff demo)
+                        </button>
+                      )}
                       {!salePrice && (
                         <button className="link small" onClick={() => confirm(`Remove “${p.title}” from sale?`) && store.removeUpload(p.id)}>
                           Remove
@@ -873,7 +1000,7 @@ function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
             </ul>
             <div className="total">
               <span>Your earnings so far ({pct(KEEP)})</span>
-              <strong>{rand(mine.reduce((s, p) => s + earned(store.state.auctions[p.id]) * KEEP, 0))}</strong>
+              <strong>{rand(mine.reduce((s, p) => s + (store.state.auctions[p.id].reported ? 0 : earned(store.state.auctions[p.id])) * KEEP, 0))}</strong>
             </div>
           </>
         )}
@@ -941,6 +1068,11 @@ function SellWithUs({ store }) {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [listed, setListed] = useState(null)
+  const [info, setInfo] = useState(null) // results of inspecting the original file
+  const [checking, setChecking] = useState(false)
+  const sellerName = store.state.name.trim()
+  const results = info ? checkPhoto(info, store.state.uploads, sellerName) : []
+  const flagged = results.filter((r) => !r.ok)
   const [calc, setCalc] = useState(500)
   const set = (k) => (e) => {
     setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
@@ -963,6 +1095,12 @@ function SellWithUs({ store }) {
     }
     setFile(f)
     setPreview(URL.createObjectURL(f))
+    setInfo(null)
+    setChecking(true)
+    inspectPhoto(f)
+      .then(setInfo)
+      .catch((x) => setErrors((prev) => ({ ...prev, file: x.message })))
+      .finally(() => setChecking(false))
   }
 
   const submit = async (e) => {
@@ -976,6 +1114,7 @@ function SellWithUs({ store }) {
     if (!form.location.trim()) errs.location = 'Where was it taken?'
     if (!Number.isInteger(buyNow) || buyNow < 50) errs.buyNow = 'Buy-now price must be a whole amount of at least R50'
     if (!form.rights) errs.rights = 'You must confirm you own this photo'
+    if (file && !info) errs.file = checking ? 'Still checking your photo, one moment…' : 'We could not check this photo. Try another file.'
     setErrors(errs)
     if (Object.keys(errs).length) return
 
@@ -993,9 +1132,18 @@ function SellWithUs({ store }) {
         img,
         photographer: store.state.name.trim(),
         endsAt: Date.now() + Number(form.days) * 86400000,
+        status: flagged.length ? 'review' : 'live',
+        check: {
+          hash: info.hash,
+          camera: info.camera,
+          taken: info.taken,
+          size: `${info.width}×${info.height}`,
+          flags: flagged.map((r) => r.label),
+        },
       }
       store.addUpload(photo)
-      setListed(photo.title)
+      setListed({ title: photo.title, review: flagged.length > 0 })
+      setInfo(null)
       setForm(empty)
       setFile(null)
       setPreview('')
@@ -1049,10 +1197,22 @@ function SellWithUs({ store }) {
       {listed ? (
         <div className="sent">
           <Logo size={100} />
-          <p>“{listed}” is now live in the auctions.</p>
-          <p className="muted small">Track bids and earnings in My profile. Demo: listed in this browser only.</p>
+          {listed.review ? (
+            <>
+              <p>“{listed.title}” has been sent for review.</p>
+              <p className="muted small">
+                Our checks flagged something, so a person will look at it before it goes live, usually within 1 working
+                day. We may ask for the original camera file. Track it in My profile.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>“{listed.title}” is now live in the auctions.</p>
+              <p className="muted small">Track bids and earnings in My profile. Demo: listed in this browser only.</p>
+            </>
+          )}
           <div className="hero-ctas">
-            <a className="btn gold" href="#auctions">See it in the auctions</a>
+            {!listed.review && <a className="btn gold" href="#auctions">See it in the auctions</a>}
             <button className="link" onClick={() => setListed(null)}>List another photo</button>
           </div>
         </div>
@@ -1070,6 +1230,29 @@ function SellWithUs({ store }) {
             )}
           </label>
           {err('file')}
+          {(checking || info) && (
+            <div className={`photo-check ${flagged.length ? 'warn' : 'pass'}`} aria-live="polite">
+              <strong>
+                {checking ? 'Checking your photo…' : flagged.length ? 'This photo will need a quick review' : 'Photo checks passed'}
+              </strong>
+              {!checking && (
+                <>
+                  <ul>
+                    {results.map((r) => (
+                      <li key={r.key} className={r.ok ? 'ok-item' : 'warn-item'}>
+                        <span aria-hidden="true">{r.ok ? '✓' : '!'}</span> {r.label}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="small">
+                    {flagged.length
+                      ? 'You can still list it. It goes live after a person checks it. Tip: upload the original file straight from your camera or phone.'
+                      : 'It will go live as soon as you list it.'}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           <label className="field">Photographer name<input value={store.state.name} onChange={(e) => { store.setName(e.target.value); setErrors({ ...errors, name: undefined }) }} />{err('name')}</label>
           <label className="field">Title<input value={form.title} onChange={set('title')} placeholder="e.g. Sunrise over Lion's Head" />{err('title')}</label>
           <label className="field">

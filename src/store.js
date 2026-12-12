@@ -100,6 +100,35 @@ export function useStore() {
       auctions: { ...s.auctions, [photo.id]: newAuction(photo) },
     }))
 
+  // Demo stand-in for a staff member approving a photo after review.
+  const approveUpload = (id) =>
+    setState((s) => {
+      const now = Date.now()
+      const upload = s.uploads.find((u) => u.id === id)
+      if (!upload) return s
+      const length = upload.endsAt - upload.addedAt
+      return {
+        ...s,
+        uploads: s.uploads.map((u) => (u.id === id ? { ...u, status: 'live' } : u)),
+        // the auction clock starts when the photo actually goes live
+        auctions: { ...s.auctions, [id]: { ...s.auctions[id], endsAt: now + length } },
+      }
+    })
+
+  // A copyright complaint hides the photo and holds any payout until it's resolved.
+  const reportPhoto = (id, report) =>
+    setState((s) => ({
+      ...s,
+      auctions: { ...s.auctions, [id]: { ...s.auctions[id], reported: { ...report, at: Date.now() } } },
+    }))
+
+  const clearReport = (id) =>
+    setState((s) => {
+      const a = { ...s.auctions[id] }
+      delete a.reported
+      return { ...s, auctions: { ...s.auctions, [id]: a } }
+    })
+
   const removeUpload = (id) =>
     setState((s) => {
       const auctions = { ...s.auctions }
@@ -166,5 +195,5 @@ export function useStore() {
   const leave = () => setState((s) => ({ ...s, member: null }))
   const reset = () => setState(fresh())
 
-  return { state, member, allPhotos, storageFull, addUpload, removeUpload, setName, setEmail, addOrder, removeOrder, markPaid, placeBid, buyNow, join, leave, reset }
+  return { state, member, allPhotos, storageFull, addUpload, removeUpload, approveUpload, reportPhoto, clearReport, setName, setEmail, addOrder, removeOrder, markPaid, placeBid, buyNow, join, leave, reset }
 }

@@ -1167,3 +1167,423 @@ button.nav-cta {
   color: #fff;
   font-size: 1.4rem;
 }
+
+/* ---------- header actions + mobile menu ---------- */
+.header {
+  gap: 12px;
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.desktop-nav a {
+  color: var(--cream);
+  text-decoration: none;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.desktop-nav a:hover {
+  color: var(--gold);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.profile-short {
+  display: none;
+}
+.burger {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  background: none;
+  border: none;
+}
+.burger span {
+  display: block;
+  height: 2px;
+  background: var(--gold);
+  transition: transform 0.25s, opacity 0.25s;
+}
+.burger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.burger.open span:nth-child(2) { opacity: 0; }
+.burger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+.mobile-menu {
+  display: none;
+}
+body.no-scroll {
+  overflow: hidden;
+}
+
+/* Touch devices: no hover lift, bigger tap targets */
+@media (hover: none) {
+  .card:hover .frame {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/* ---------- tablet and below ---------- */
+@media (max-width: 1100px) {
+  .desktop-nav {
+    display: none;
+  }
+  .burger {
+    display: flex;
+  }
+  .mobile-menu {
+    position: fixed;
+    inset: 0;
+    top: var(--header-h, 65px);
+    z-index: 19;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 20px calc(24px + env(safe-area-inset-bottom));
+    background: var(--green);
+    overflow-y: auto;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+  }
+  .mobile-menu.open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+  .header .mobile-menu a {
+    display: block;
+    padding: 16px 4px;
+    border-bottom: 1px solid rgba(201, 162, 75, 0.25);
+    color: var(--cream);
+    text-decoration: none;
+    font-family: var(--serif);
+    font-size: 1.6rem;
+  }
+  .mobile-menu .btn {
+    margin-top: 20px;
+    padding: 16px;
+  }
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 640px) {
+  :root {
+    --header-h: 61px;
+  }
+  .header {
+    padding: 8px 12px 8px 16px;
+  }
+  .brand {
+    gap: 8px;
+    font-size: 1.1rem;
+    line-height: 1.1;
+  }
+  .brand span {
+    font-size: 1.1rem !important;
+    max-width: 110px;
+  }
+  .nav-cta {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 0.75rem !important;
+  }
+  .profile-label {
+    display: none;
+  }
+  .profile-short {
+    display: inline;
+  }
+
+  /* inputs at 16px stop iOS from zooming in on focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  .btn {
+    min-height: 48px;
+    padding: 14px 20px;
+  }
+  .chip {
+    min-height: 40px;
+    padding: 8px 16px;
+  }
+
+  .hero {
+    padding: 40px 20px 56px;
+  }
+  .hero svg {
+    width: 150px;
+    height: 150px;
+  }
+  .hero h1 {
+    margin-top: 20px;
+    font-size: 2.3rem;
+    line-height: 1.15;
+  }
+  .hero p {
+    font-size: 0.95rem;
+  }
+  .hero-ctas {
+    flex-direction: column;
+    width: 100%;
+    max-width: 320px;
+  }
+  .hero-ctas .btn {
+    text-align: center;
+  }
+
+  .section-title {
+    font-size: 2rem;
+    line-height: 1.15;
+  }
+  .shop,
+  .licensing,
+  .membership,
+  .workshops,
+  .events,
+  .booking,
+  .about {
+    padding: 48px 16px;
+  }
+  .how {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    padding: 32px 16px;
+  }
+  .how strong {
+    font-size: 1.1rem;
+  }
+  .how p {
+    font-size: 0.82rem;
+  }
+
+  /* filters scroll sideways instead of wrapping */
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px 24px;
+    padding: 0 16px 4px;
+    scrollbar-width: none;
+  }
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+  .chip {
+    flex-shrink: 0;
+  }
+
+  /* two photos per row */
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px 12px;
+  }
+  .frame {
+    padding: 6px;
+  }
+  .timer {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    padding: 3px 6px;
+    font-size: 0.68rem;
+    text-align: center;
+  }
+  .status-tag {
+    top: 10px;
+    right: 10px;
+    padding: 2px 6px;
+    font-size: 0.62rem;
+  }
+  .card-info {
+    margin-top: 8px;
+    font-size: 1.02rem;
+    line-height: 1.2;
+  }
+  .card-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    font-size: 0.85rem;
+  }
+  .buy-tag {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+  }
+  .placeholder span {
+    font-size: 0.95rem;
+  }
+
+  /* photo window and checkout become full-screen sheets */
+  .overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+  .modal,
+  .modal.checkout {
+    width: 100%;
+    max-height: none;
+    height: 100%;
+    height: 100dvh;
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+  .modal-img,
+  .modal > img {
+    min-height: 0;
+    height: 38vh;
+    max-height: 320px;
+  }
+  .modal-body {
+    padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+  .modal-body h2 {
+    font-size: 1.8rem;
+    line-height: 1.15;
+  }
+  .modal .close,
+  .modal.checkout .close {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: 10px;
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(247, 242, 231, 0.92);
+  }
+  .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--cream);
+  }
+  .tab {
+    flex: 1;
+    min-height: 44px;
+    font-size: 0.85rem;
+  }
+  .size-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .size {
+    padding: 8px;
+  }
+  .size span {
+    font-size: 0.68rem;
+  }
+  .buynow-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .buy-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .buy-row .price {
+    text-align: center;
+  }
+  .quick .chip {
+    flex: 1;
+  }
+
+  /* profile drawer fills the screen */
+  .drawer {
+    width: 100%;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+  .drawer-head .close {
+    width: 44px;
+    height: 44px;
+  }
+  .bids li {
+    grid-template-columns: 48px 1fr;
+  }
+  .bids .bid-side {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .lic-grid,
+  .event-grid,
+  .plans {
+    grid-template-columns: 1fr;
+  }
+  .portfolio {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .plan {
+    padding: 24px 20px;
+  }
+  .ws {
+    padding: 14px;
+    gap: 14px;
+  }
+  .ws-date {
+    width: 56px;
+  }
+  .ws-info strong {
+    font-size: 1.2rem;
+  }
+  .ws-buy .btn {
+    flex: 1;
+  }
+  .ws-name {
+    max-width: none;
+  }
+
+  .book-form {
+    padding: 18px;
+  }
+  .booking {
+    gap: 28px;
+  }
+  .pf-fields th {
+    width: 42%;
+  }
+  .pay-banner {
+    padding: 12px 16px;
+    font-size: 0.9rem;
+  }
+  footer {
+    padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+}
+
+/* keep section headings clear of the sticky header after menu jumps */
+section[id] {
+  scroll-margin-top: 72px;
+}
+@media (max-width: 640px) {
+  .tabs {
+    position: static;
+  }
+  .modal .modal-body > .eyebrow {
+    display: block;
+    padding-right: 48px;
+  }
+}
+@media (max-width: 1100px) {
+  .mobile-menu {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

@@ -65,22 +65,57 @@ function Price({ full, discount }) {
 
 /* ---------- layout ---------- */
 
+const NAV = [
+  ['#auctions', 'Auctions'],
+  ['#licensing', 'Licensing'],
+  ['#membership', 'Membership'],
+  ['#workshops', 'Workshops'],
+  ['#events', 'Events'],
+  ['#book', 'Get a quote'],
+]
+
 function Header({ alerts, onProfile, member }) {
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    document.body.classList.toggle('no-scroll', menu)
+  }, [menu])
+  const close = () => setMenu(false)
+
   return (
     <header className="header">
-      <a href="#top" className="brand">
-        <Logo size={52} ring={false} />
+      <a href="#top" className="brand" onClick={close}>
+        <Logo size={44} ring={false} />
         <span>The Golden Atelier</span>
       </a>
-      <nav>
-        <a href="#auctions">Auctions</a>
-        <a href="#licensing">Licensing</a>
-        <a href="#membership">Membership</a>
-        <a href="#workshops">Workshops</a>
-        <a href="#events">Events</a>
-        <button className="nav-cta" onClick={onProfile} aria-label="Open my profile">
-          {member ? `${member.title} · ` : ''}My profile
+      <nav className="desktop-nav">
+        {NAV.slice(0, 5).map(([href, label]) => (
+          <a key={href} href={href}>{label}</a>
+        ))}
+      </nav>
+      <div className="header-actions">
+        <button className="nav-cta" onClick={() => { close(); onProfile() }} aria-label={`Open my profile${alerts ? `, ${alerts} updates` : ''}`}>
+          <span className="profile-label">{member ? `${member.title} · ` : ''}My profile</span>
+          <span className="profile-short" aria-hidden="true">Profile</span>
           {alerts > 0 && <span className="badge">{alerts}</span>}
+        </button>
+        <button
+          className={menu ? 'burger open' : 'burger'}
+          onClick={() => setMenu(!menu)}
+          aria-label={menu ? 'Close menu' : 'Open menu'}
+          aria-expanded={menu}
+          aria-controls="mobile-menu"
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+      </div>
+      <nav id="mobile-menu" className={menu ? 'mobile-menu open' : 'mobile-menu'} aria-hidden={!menu}>
+        {NAV.map(([href, label]) => (
+          <a key={href} href={href} onClick={close} tabIndex={menu ? 0 : -1}>{label}</a>
+        ))}
+        <button className="btn gold wide" onClick={() => { close(); onProfile() }} tabIndex={menu ? 0 : -1}>
+          My profile{alerts > 0 ? ` (${alerts})` : ''}
         </button>
       </nav>
     </header>
@@ -414,9 +449,9 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
   const [tab, setTab] = useState(initialTab)
   useEscape(onClose)
   const tabs = [
-    ['bid', 'Bid / buy now'],
-    ['print', 'Order a print'],
-    ['licence', 'License it'],
+    ['bid', 'Bid or buy'],
+    ['print', 'Prints'],
+    ['licence', 'License'],
   ]
 
   return (
@@ -714,7 +749,7 @@ function Licensing() {
       <h2 className="section-title">Licensing for business</h2>
       <p className="lead-dark">
         Tourism companies, guesthouses, restaurants and agencies: use our South African images legally. Open any photo
-        and choose <em>License it</em>.
+        and choose <em>License</em>.
       </p>
       <div className="lic-grid">
         {LICENCES.map((l) => (

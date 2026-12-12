@@ -1,0 +1,36 @@
+:root {
+  --green: #1f3b2d;
+  --green-deep: #142a1f;
+  --gold: #c9a24b;
+  --gold-soft: #e3cb8f;
+  --cream: #f7f2e7;
+  --ink: #1b1b17;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Inter', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.6;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}

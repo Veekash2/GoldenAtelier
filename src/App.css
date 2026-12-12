@@ -1587,3 +1587,28 @@ section[id] {
     transition: none;
   }
 }
+
+/* ---------- header fixes: phone menu only on small screens, no wrapping ---------- */
+@media (min-width: 1101px) {
+  .header .mobile-menu {
+    display: none;
+  }
+}
+.brand,
+.brand span,
+.nav-cta,
+.desktop-nav a {
+  white-space: nowrap;
+}
+.brand {
+  flex-shrink: 0;
+}
+.desktop-nav {
+  flex-wrap: nowrap;
+  gap: clamp(14px, 1.6vw, 28px);
+}
+@media (max-width: 640px) {
+  .brand span {
+    white-space: normal;
+  }
+}

@@ -5,22 +5,55 @@ import { PHOTOS, MIN_STEP, START_BID, MEMBERSHIPS } from './photos.js'
 // so every visitor sees the same bids and nobody can tamper with them.
 const KEY = 'ga-store-v2'
 
+const newAuction = (p) => ({ endsAt: p.endsAt, bids: [], sold: null })
+
 const fresh = () => ({
   name: '',
   email: '',
   member: null, // membership id
   orders: [],
-  auctions: Object.fromEntries(PHOTOS.map((p) => [p.id, { endsAt: p.endsAt, bids: [], sold: null }])),
+  uploads: [], // photos other photographers listed through "Sell with us"
+  auctions: Object.fromEntries(PHOTOS.map((p) => [p.id, newAuction(p)])),
 })
 
 const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY))
-    if (s && s.auctions) return s
+    if (s && s.auctions) {
+      // Fill in anything added to the catalogue since this browser last saved.
+      const auctions = { ...s.auctions }
+      PHOTOS.forEach((p) => {
+        if (!auctions[p.id]) auctions[p.id] = newAuction(p)
+      })
+      return { uploads: [], email: '', ...s, auctions }
+    }
   } catch {
     /* ignore */
   }
   return fresh()
+}
+
+// Shrinks an uploaded image so it fits in browser storage (demo only; a live site
+// would upload the full file to cloud storage instead).
+export function shrinkImage(file, maxSide = 900) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Could not read that file'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('That file is not an image we can read'))
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.78))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
 }
 
 const RIVALS = ['Thandi M.', 'Pieter V.', 'Aisha K.', 'Sipho N.', 'Lerato D.', 'Johan B.']
@@ -48,13 +81,31 @@ export function useStore() {
   const [state, setState] = useState(load)
   const timers = useRef([])
 
+  const [storageFull, setStorageFull] = useState(false)
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
+      setStorageFull(false)
     } catch {
-      /* ignore */
+      setStorageFull(true)
     }
   }, [state])
+
+  const allPhotos = [...state.uploads, ...PHOTOS]
+
+  const addUpload = (photo) =>
+    setState((s) => ({
+      ...s,
+      uploads: [photo, ...s.uploads],
+      auctions: { ...s.auctions, [photo.id]: newAuction(photo) },
+    }))
+
+  const removeUpload = (id) =>
+    setState((s) => {
+      const auctions = { ...s.auctions }
+      delete auctions[id]
+      return { ...s, uploads: s.uploads.filter((u) => u.id !== id), auctions }
+    })
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
   const member = MEMBERSHIPS.find((m) => m.id === state.member) || null
@@ -115,5 +166,5 @@ export function useStore() {
   const leave = () => setState((s) => ({ ...s, member: null }))
   const reset = () => setState(fresh())
 
-  return { state, member, setName, setEmail, addOrder, removeOrder, markPaid, placeBid, buyNow, join, leave, reset }
+  return { state, member, allPhotos, storageFull, addUpload, removeUpload, setName, setEmail, addOrder, removeOrder, markPaid, placeBid, buyNow, join, leave, reset }
 }

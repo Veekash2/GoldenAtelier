@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Logo from './Logo.jsx'
 import {
-  COLLECTIONS, PHOTOS, START_BID, rand,
+  COLLECTIONS, PHOTOS, START_BID, rand, COMMISSION, HOUSE, SORTS, POPULAR_SEARCHES, STOCK_SITES,
   PRINT_SIZES, PRINT_FINISHES, printPrice, LICENCES, MEMBERSHIPS, WORKSHOPS,
   EVENT_TYPES, PORTFOLIO, PROVINCES,
 } from './photos.js'
-import { useStore, topBid, minNext, isClosed, buyNowOpen, statusFor } from './store.js'
+import { useStore, topBid, minNext, isClosed, buyNowOpen, statusFor, shrinkImage } from './store.js'
 import { isConnected, endpoint, orderPayment, membershipPayment, submitToPayFast } from './payfast.js'
 import './App.css'
 
@@ -66,7 +66,8 @@ function Price({ full, discount }) {
 /* ---------- layout ---------- */
 
 const NAV = [
-  ['#auctions', 'Auctions'],
+  ['#auctions', 'Browse'],
+  ['#sell', 'Sell'],
   ['#licensing', 'Licensing'],
   ['#membership', 'Membership'],
   ['#workshops', 'Workshops'],
@@ -88,7 +89,7 @@ function Header({ alerts, onProfile, member }) {
         <span>The Golden Atelier</span>
       </a>
       <nav className="desktop-nav">
-        {NAV.slice(0, 5).map(([href, label]) => (
+        {NAV.slice(0, 6).map(([href, label]) => (
           <a key={href} href={href}>{label}</a>
         ))}
       </nav>
@@ -122,17 +123,67 @@ function Header({ alerts, onProfile, member }) {
   )
 }
 
-function Hero() {
+function SearchBox({ value, onChange, onSubmit, big }) {
+  return (
+    <form
+      className={big ? 'search big' : 'search'}
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSubmit?.()
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Search photos: sunset, safari, Cape Town…"
+        aria-label="Search photos"
+        enterKeyHint="search"
+      />
+      {value && (
+        <button type="button" className="search-clear" onClick={() => onChange('')} aria-label="Clear search">
+          ×
+        </button>
+      )}
+      {big && <button type="submit" className="btn gold search-go">Search</button>}
+    </form>
+  )
+}
+
+const goToResults = () => document.getElementById('auctions')?.scrollIntoView({ behavior: 'smooth' })
+
+function Hero({ query, setQuery, count }) {
   return (
     <section className="hero" id="top">
-      <Logo size={220} />
+      <Logo size={190} />
       <h1>Light, framed in gold.</h1>
       <p>
-        Bid on original South African photography from just {rand(START_BID)}, or buy it outright. Order prints in any
-        size, license images for your business, learn with us, or book us for your event.
+        Search {count} original South African photos. Bid from {rand(START_BID)}, buy it now, order prints or license
+        them for your business. Photographers: sell your own work with us and keep {Math.round((1 - COMMISSION) * 100)}%.
       </p>
+      <SearchBox big value={query} onChange={setQuery} onSubmit={goToResults} />
+      <div className="popular">
+        <span>Popular:</span>
+        {POPULAR_SEARCHES.map((s) => (
+          <button
+            key={s}
+            className="pill"
+            onClick={() => {
+              setQuery(s)
+              goToResults()
+            }}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
       <div className="hero-ctas">
-        <a className="btn gold" href="#auctions">Start bidding</a>
+        <a className="btn outline" href="#sell">Sell your photos</a>
         <a className="btn outline" href="#membership">Become a member</a>
       </div>
     </section>
@@ -161,22 +212,97 @@ function HowItWorks() {
 
 /* ---------- auctions ---------- */
 
-function Auctions({ store, onOpen, now }) {
+const currentPrice = (a) => (a.sold ? a.sold.price : topBid(a) ?? START_BID)
+
+// Every word typed must appear somewhere in the photo's title, tags, place, collection or photographer.
+const matches = (p, words) => {
+  if (!words.length) return true
+  const hay = [p.title, p.collection, p.location, p.photographer, ...(p.tags || [])].join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
+
+function Auctions({ store, onOpen, now, query = '', setQuery }) {
   const [filter, setFilter] = useState('All')
-  const list = useMemo(() => (filter === 'All' ? PHOTOS : PHOTOS.filter((p) => p.collection === filter)), [filter])
+  const [sort, setSort] = useState('ending')
+  const [buyNowOnly, setBuyNowOnly] = useState(false)
+  const [liveOnly, setLiveOnly] = useState(false)
   const { auctions, name } = store.state
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const list = store.allPhotos
+    .filter((p) => auctions[p.id])
+    .filter((p) => filter === 'All' || p.collection === filter)
+    .filter((p) => matches(p, words))
+    .filter((p) => !buyNowOnly || buyNowOpen(p, auctions[p.id], now))
+    .filter((p) => !liveOnly || !isClosed(auctions[p.id], now))
+    .sort((x, y) => {
+      const a = auctions[x.id]
+      const b = auctions[y.id]
+      if (sort === 'newest') return (y.addedAt ?? y.id) - (x.addedAt ?? x.id)
+      if (sort === 'price-low') return currentPrice(a) - currentPrice(b)
+      if (sort === 'price-high') return currentPrice(b) - currentPrice(a)
+      if (sort === 'bids') return b.bids.length - a.bids.length
+      // ending soon: live auctions first, soonest first
+      const ca = isClosed(a, now)
+      const cb = isClosed(b, now)
+      if (ca !== cb) return ca ? 1 : -1
+      return a.endsAt - b.endsAt
+    })
+
+  const clearAll = () => {
+    setQuery('')
+    setFilter('All')
+    setBuyNowOnly(false)
+    setLiveOnly(false)
+  }
 
   return (
     <section className="shop" id="auctions">
-      <h2 className="section-title">Live auctions</h2>
-      <p className="lead-dark">Bid from R10, buy it now, or order a print in your size. Click any photo.</p>
+      <h2 className="section-title">Browse &amp; bid</h2>
+      <p className="lead-dark">Search, bid from R10, buy it now, or order a print in your size. Click any photo.</p>
+
+      <div className="toolbar">
+        <SearchBox value={query} onChange={setQuery} />
+        <label className="sort">
+          <span>Sort</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value)}>
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+
       <div className="filters">
         {COLLECTIONS.map((c) => (
           <button key={c} className={filter === c ? 'chip on' : 'chip'} onClick={() => setFilter(c)}>
             {c}
           </button>
         ))}
+        <button className={buyNowOnly ? 'chip on' : 'chip'} onClick={() => setBuyNowOnly(!buyNowOnly)} aria-pressed={buyNowOnly}>
+          Buy now available
+        </button>
+        <button className={liveOnly ? 'chip on' : 'chip'} onClick={() => setLiveOnly(!liveOnly)} aria-pressed={liveOnly}>
+          Live auctions only
+        </button>
       </div>
+
+      <p className="results-count" aria-live="polite">
+        {list.length} {list.length === 1 ? 'photo' : 'photos'}
+        {query && <> for “{query}”</>}
+      </p>
+
+      {list.length === 0 && (
+        <div className="no-results">
+          <strong>No photos match your search.</strong>
+          <p>Try fewer words, or one of these:</p>
+          <div className="popular dark">
+            {POPULAR_SEARCHES.map((s) => (
+              <button key={s} className="pill" onClick={() => { clearAll(); setQuery(s) }}>{s}</button>
+            ))}
+          </div>
+          <button className="link" onClick={clearAll}>Clear search and filters</button>
+        </div>
+      )}
+
       <div className="grid">
         {list.map((p) => {
           const a = auctions[p.id]
@@ -195,6 +321,9 @@ function Auctions({ store, onOpen, now }) {
               </div>
               <div className="card-info">
                 <span>{p.title}</span>
+              </div>
+              <div className="card-by muted small">
+                {p.photographer === HOUSE ? p.location : `by ${p.photographer} · ${p.location}`}
               </div>
               <div className="card-meta">
                 <span>
@@ -460,7 +589,10 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
         <button className="close" onClick={onClose} aria-label="Close">×</button>
         <Photo src={photo.img} alt={photo.title} label={photo.title} className="modal-img" />
         <div className="modal-body">
-          <span className="eyebrow">{photo.collection}</span>
+          <span className="eyebrow">
+            {photo.collection} · {photo.location}
+            {photo.photographer !== HOUSE && <> · by {photo.photographer}</>}
+          </span>
           <h2>{photo.title}</h2>
           <div className="tabs" role="tablist">
             {tabs.map(([id, label]) => (
@@ -629,7 +761,9 @@ function PaymentBanner() {
 function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
   const { name, auctions, orders } = store.state
   const trimmed = name.trim()
-  const rows = PHOTOS.map((p) => ({ p, a: auctions[p.id], st: statusFor(auctions[p.id], trimmed, now) })).filter((r) => r.st)
+  const mine = store.state.uploads
+  const earned = (a) => (a.sold ? a.sold.price : 0)
+  const rows = store.allPhotos.filter((p) => auctions[p.id]).map((p) => ({ p, a: auctions[p.id], st: statusFor(auctions[p.id], trimmed, now) })).filter((r) => r.st)
   const myTop = (a) => a.bids.find((b) => b.name === trimmed)?.amount
   const total = orders.filter((o) => !o.paid).reduce((s, o) => s + o.price, 0)
 
@@ -691,6 +825,55 @@ function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
           </ul>
         )}
 
+        <h3 className="drawer-sub">My photos for sale</h3>
+        {mine.length === 0 ? (
+          <p className="muted small">
+            You haven't listed any photos. <a href="#sell" onClick={onClose}>Sell your photos →</a>
+          </p>
+        ) : (
+          <>
+            <ul className="bids">
+              {mine.map((p) => {
+                const a = auctions[p.id]
+                const closed = isClosed(a, now)
+                const top = topBid(a)
+                const salePrice = a.sold ? a.sold.price : closed && top ? top : null
+                return (
+                  <li key={p.id}>
+                    <Photo src={p.img} alt="" className="thumb" />
+                    <div>
+                      <strong>{p.title}</strong>
+                      <span className="small">
+                        {salePrice
+                          ? <>Sold for {rand(salePrice)} · you get <b>{rand(salePrice * KEEP)}</b></>
+                          : <>Top bid {rand(top ?? START_BID)} · {a.bids.length} bids</>}
+                      </span>
+                      <span className="muted small">
+                        {closed ? (salePrice ? 'Sold' : 'Ended, no bids') : `Ends in ${timeLeft(a.endsAt, now)}`}
+                        {!salePrice && ` · if it sells now you'd get ${rand((top ?? START_BID) * KEEP)}`}
+                      </span>
+                    </div>
+                    <div className="bid-side">
+                      <span className={`badge-status ${salePrice ? 'won' : closed ? 'lost' : 'winning'}`}>
+                        {salePrice ? 'Sold' : closed ? 'Unsold' : 'Live'}
+                      </span>
+                      {!salePrice && (
+                        <button className="link small" onClick={() => confirm(`Remove “${p.title}” from sale?`) && store.removeUpload(p.id)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="total">
+              <span>Your earnings so far ({pct(KEEP)})</span>
+              <strong>{rand(mine.reduce((s, p) => s + earned(store.state.auctions[p.id]) * KEEP, 0))}</strong>
+            </div>
+          </>
+        )}
+
         <h3 className="drawer-sub">My orders</h3>
         {orders.length === 0 ? (
           <p className="muted small">No orders yet. Prints, licences, workshops and buy-now purchases show up here.</p>
@@ -738,6 +921,228 @@ function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
         </button>
       </aside>
     </>
+  )
+}
+
+/* ---------- sell with us ---------- */
+
+const KEEP = 1 - COMMISSION
+const pct = (n) => `${Math.round(n * 100)}%`
+
+function SellWithUs({ store }) {
+  const empty = { title: '', tags: '', collection: 'Landscapes', location: '', buyNow: '800', days: '3', rights: false }
+  const [form, setForm] = useState(empty)
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [listed, setListed] = useState(null)
+  const [calc, setCalc] = useState(500)
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+    setErrors({ ...errors, [k]: undefined })
+  }
+
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
+
+  const pick = (e) => {
+    const f = e.target.files?.[0]
+    setErrors({ ...errors, file: undefined })
+    if (!f) return
+    if (!f.type.startsWith('image/')) {
+      setErrors({ ...errors, file: 'Choose a JPG, PNG or WebP image' })
+      return
+    }
+    if (f.size > 25 * 1024 * 1024) {
+      setErrors({ ...errors, file: 'That image is over 25 MB' })
+      return
+    }
+    setFile(f)
+    setPreview(URL.createObjectURL(f))
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    const errs = {}
+    const buyNow = Number(form.buyNow)
+    if (!store.state.name.trim()) errs.name = 'Enter your name (shown as the photographer)'
+    if (!file) errs.file = 'Choose a photo to upload'
+    if (!form.title.trim()) errs.title = 'Give your photo a title'
+    if (form.tags.split(',').filter((t) => t.trim()).length < 3) errs.tags = 'Add at least 3 keywords, separated by commas'
+    if (!form.location.trim()) errs.location = 'Where was it taken?'
+    if (!Number.isInteger(buyNow) || buyNow < 50) errs.buyNow = 'Buy-now price must be a whole amount of at least R50'
+    if (!form.rights) errs.rights = 'You must confirm you own this photo'
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+
+    setBusy(true)
+    try {
+      const img = await shrinkImage(file)
+      const photo = {
+        id: `u-${Date.now()}`,
+        addedAt: Date.now(),
+        title: form.title.trim(),
+        collection: form.collection,
+        location: form.location.trim(),
+        tags: form.tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean),
+        buyNow,
+        img,
+        photographer: store.state.name.trim(),
+        endsAt: Date.now() + Number(form.days) * 86400000,
+      }
+      store.addUpload(photo)
+      setListed(photo.title)
+      setForm(empty)
+      setFile(null)
+      setPreview('')
+    } catch (err) {
+      setErrors({ file: err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const err = (k) => errors[k] && <span className="error">{errors[k]}</span>
+
+  return (
+    <section className="sell" id="sell">
+      <div className="sell-intro">
+        <span className="eyebrow">For photographers</span>
+        <h2 className="section-title">Sell your photos with us</h2>
+        <p>
+          List your South African photos for auction from {rand(START_BID)} with your own buy-now price. Buyers can also order
+          prints and licences. <strong>You keep {pct(KEEP)} of every sale</strong>; we keep {pct(COMMISSION)} to cover
+          payments, hosting, printing and marketing.
+        </p>
+        <div className="compare">
+          <div className="compare-us">
+            <strong>{pct(KEEP)}</strong>
+            <span>you keep with The Golden Atelier</span>
+          </div>
+          <div>
+            <strong>15–40%</strong>
+            <span>you keep on most big stock sites</span>
+          </div>
+        </div>
+
+        <div className="calc">
+          <label htmlFor="calc">If your photo sells for <strong>{rand(calc)}</strong></label>
+          <input id="calc" type="range" min="50" max="5000" step="50" value={calc} onChange={(e) => setCalc(Number(e.target.value))} />
+          <div className="calc-out">
+            <span>You get <strong>{rand(calc * KEEP)}</strong></span>
+            <span className="muted">We keep {rand(calc * COMMISSION)}</span>
+          </div>
+        </div>
+
+        <ul className="perks">
+          <li><strong>Paid out monthly</strong>By EFT to any South African bank</li>
+          <li><strong>Your name on every photo</strong>Buyers see who took it</li>
+          <li><strong>Non-exclusive</strong>Keep selling on other sites too</li>
+        </ul>
+      </div>
+
+      {listed ? (
+        <div className="sent">
+          <Logo size={100} />
+          <p>“{listed}” is now live in the auctions.</p>
+          <p className="muted small">Track bids and earnings in My profile. Demo: listed in this browser only.</p>
+          <div className="hero-ctas">
+            <a className="btn gold" href="#auctions">See it in the auctions</a>
+            <button className="link" onClick={() => setListed(null)}>List another photo</button>
+          </div>
+        </div>
+      ) : (
+        <form className="sell-form" onSubmit={submit} noValidate>
+          <label className={preview ? 'drop has' : 'drop'}>
+            <input type="file" accept="image/*" onChange={pick} />
+            {preview ? (
+              <img src={preview} alt="Your photo preview" />
+            ) : (
+              <span>
+                <strong>Tap to choose a photo</strong>
+                <small>JPG, PNG or WebP, up to 25 MB</small>
+              </span>
+            )}
+          </label>
+          {err('file')}
+          <label className="field">Photographer name<input value={store.state.name} onChange={(e) => { store.setName(e.target.value); setErrors({ ...errors, name: undefined }) }} />{err('name')}</label>
+          <label className="field">Title<input value={form.title} onChange={set('title')} placeholder="e.g. Sunrise over Lion's Head" />{err('title')}</label>
+          <label className="field">
+            Keywords (help buyers find it)
+            <input value={form.tags} onChange={set('tags')} placeholder="sunrise, mountain, cape town, hiking" />
+            {err('tags')}
+          </label>
+          <div className="two">
+            <label className="field">
+              Category
+              <select value={form.collection} onChange={set('collection')}>
+                {COLLECTIONS.filter((c) => c !== 'All').map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="field">Location<input value={form.location} onChange={set('location')} placeholder="e.g. Cape Town" />{err('location')}</label>
+          </div>
+          <div className="two">
+            <label className="field">
+              Buy-now price
+              <div className="rand-input">
+                <span>R</span>
+                <input inputMode="numeric" value={form.buyNow} onChange={(e) => { setForm({ ...form, buyNow: e.target.value.replace(/[^\d]/g, '') }); setErrors({ ...errors, buyNow: undefined }) }} />
+              </div>
+              {err('buyNow')}
+            </label>
+            <label className="field">
+              Auction length
+              <select value={form.days} onChange={set('days')}>
+                <option value="1">1 day</option>
+                <option value="3">3 days</option>
+                <option value="7">7 days</option>
+              </select>
+            </label>
+          </div>
+          {Number(form.buyNow) >= 50 && (
+            <p className="ok small">At buy now you'd get {rand(Number(form.buyNow) * KEEP)} after our {pct(COMMISSION)} commission.</p>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={form.rights} onChange={set('rights')} />
+            <span>I took this photo, I own the rights, and I have model releases for any recognisable people.</span>
+          </label>
+          {err('rights')}
+          {store.storageFull && <p className="error">This browser's demo storage is full. Remove one of your listings in My profile.</p>}
+          <button className="btn gold wide" type="submit" disabled={busy}>{busy ? 'Uploading…' : 'List my photo'}</button>
+          <p className="muted small">Demo: your photo stays in this browser only and isn't sent anywhere.</p>
+        </form>
+      )}
+    </section>
+  )
+}
+
+function StockSites() {
+  return (
+    <section className="stock" id="stock-sites">
+      <h2 className="section-title">Also sell on stock sites</h2>
+      <p className="lead-dark">
+        Want more reach? Put your non-exclusive photos on global stock sites too. They pay in dollars and take a bigger
+        cut, and earnings start slowly.
+      </p>
+      <div className="reality">
+        <strong>What to expect on stock sites</strong>
+        <p>
+          Very little at first. One global study found about <b>$0.05 (≈ R1) per photo per month</b>, and new sellers often
+          make only 2–3 sales in their first year. You need thousands of well-keyworded photos to earn meaningful money.
+        </p>
+      </div>
+      <div className="stock-grid">
+        {STOCK_SITES.map((s) => (
+          <a key={s.name} className="stock-card" href={s.url} target="_blank" rel="noopener noreferrer">
+            <strong>{s.name}</strong>
+            <span className="share">You keep: {s.share}</span>
+            <p>{s.note}</p>
+            <span className="go">Become a contributor ↗</span>
+          </a>
+        ))}
+      </div>
+      <p className="muted small">Shares are approximate and change often. Check each site's current contributor terms.</p>
+    </section>
   )
 }
 
@@ -956,10 +1361,12 @@ export default function App() {
   const [open, setOpen] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [checkout, setCheckout] = useState(null)
+  const [query, setQuery] = useState('')
 
   const name = store.state.name.trim()
-  const alerts = PHOTOS.filter((p) => {
-    const st = statusFor(store.state.auctions[p.id], name, now)
+  const alerts = store.allPhotos.filter((p) => {
+    const a = store.state.auctions[p.id]
+    const st = a && statusFor(a, name, now)
     return st && (st.key === 'outbid' || st.key === 'won')
   }).length
 
@@ -968,9 +1375,11 @@ export default function App() {
       <Header alerts={alerts} member={store.member} onProfile={() => setProfileOpen(true)} />
       <PaymentBanner />
       <main>
-        <Hero />
+        <Hero query={query} setQuery={setQuery} count={store.allPhotos.length} />
         <HowItWorks />
-        <Auctions store={store} onOpen={setOpen} now={now} />
+        <Auctions store={store} onOpen={setOpen} now={now} query={query} setQuery={setQuery} />
+        <SellWithUs store={store} />
+        <StockSites />
         <Licensing />
         <Membership store={store} onSubscribe={(plan) => setCheckout({ type: 'membership', plan })} />
         <Workshops store={store} />

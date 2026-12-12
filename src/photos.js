@@ -8,21 +8,53 @@ export const MIN_STEP = 5 // each new bid must beat the current one by at least 
 
 const HOUR = 3600 * 1000
 
-export const COLLECTIONS = ['All', 'Landscapes', 'Cityscapes', 'Wildlife', 'Portraits']
+export const COLLECTIONS = ['All', 'Landscapes', 'Cityscapes', 'Wildlife', 'Portraits', 'Nature']
+
+// Share of each sale The Golden Atelier keeps when other photographers sell through the site.
+// Sellers keep the rest (70%), far more than the 15–40% typical on big stock sites.
+export const COMMISSION = 0.3
+
+export const HOUSE = 'The Golden Atelier'
 
 // buyNow: skip the auction and take the original (signed print + digital file) at this price.
 // Buy now disappears once bidding reaches that price.
+// tags + location power the search bar, so add plenty of keywords.
 export const PHOTOS = [
-  { id: 1, title: 'Golden Hour over Table Mountain', collection: 'Landscapes', img: pic('ga-ridge'), hours: 6, buyNow: 1200 },
-  { id: 2, title: 'Joburg Skyline at Dusk', collection: 'Cityscapes', img: pic('ga-harbour'), hours: 30, buyNow: 950 },
-  { id: 3, title: 'Kruger Morning', collection: 'Wildlife', img: pic('ga-fern'), hours: 12, buyNow: 1500 },
-  { id: 4, title: 'Quiet Window', collection: 'Portraits', img: pic('ga-window'), hours: 48, buyNow: 800 },
-  { id: 5, title: 'Drakensberg Stone', collection: 'Landscapes', img: pic('ga-stone'), hours: 3, buyNow: 1100 },
-  { id: 6, title: 'Bo-Kaap Colours', collection: 'Cityscapes', img: pic('ga-alley'), hours: 20, buyNow: 900 },
-  { id: 7, title: 'Mist on the Garden Route', collection: 'Landscapes', img: pic('ga-mist'), hours: 72, buyNow: 1300 },
-  { id: 8, title: 'The Atelier', collection: 'Portraits', img: pic('ga-atelier'), hours: 9, buyNow: 750 },
-  { id: 9, title: 'Karoo Road Home', collection: 'Landscapes', img: pic('ga-road'), hours: 36, buyNow: 1000 },
-].map((p) => ({ ...p, endsAt: Date.now() + p.hours * HOUR }))
+  { id: 1, title: 'Golden Hour over Table Mountain', collection: 'Landscapes', location: 'Cape Town', img: pic('ga-ridge'), hours: 6, buyNow: 1200, tags: ['sunset', 'mountain', 'golden hour', 'western cape', 'forest', 'road'] },
+  { id: 2, title: 'Joburg Skyline at Dusk', collection: 'Cityscapes', location: 'Johannesburg', img: pic('ga-harbour'), hours: 30, buyNow: 950, tags: ['city', 'skyline', 'dusk', 'gauteng', 'sunset', 'river'] },
+  { id: 3, title: 'Kruger Morning', collection: 'Wildlife', location: 'Kruger National Park', img: pic('ga-fern'), hours: 12, buyNow: 1500, tags: ['safari', 'bushveld', 'river', 'morning', 'mpumalanga', 'rocks'] },
+  { id: 4, title: 'Quiet Window', collection: 'Portraits', location: 'Durban', img: pic('ga-window'), hours: 48, buyNow: 800, tags: ['portrait', 'window', 'light', 'kwazulu-natal', 'mood'] },
+  { id: 5, title: 'Drakensberg Stone', collection: 'Landscapes', location: 'Drakensberg', img: pic('ga-stone'), hours: 3, buyNow: 1100, tags: ['mountain', 'hiking', 'rock', 'kwazulu-natal', 'valley'] },
+  { id: 6, title: 'Bo-Kaap Colours', collection: 'Cityscapes', location: 'Cape Town', img: pic('ga-alley'), hours: 20, buyNow: 900, tags: ['colour', 'street', 'houses', 'culture', 'western cape'] },
+  { id: 7, title: 'Mist on the Garden Route', collection: 'Landscapes', location: 'Knysna', img: pic('ga-mist'), hours: 72, buyNow: 1300, tags: ['mist', 'forest', 'garden route', 'morning', 'trees'] },
+  { id: 8, title: 'The Atelier', collection: 'Portraits', location: 'Pretoria', img: pic('ga-atelier'), hours: 9, buyNow: 750, tags: ['studio', 'portrait', 'artist', 'gauteng', 'creative'] },
+  { id: 9, title: 'Karoo Road Home', collection: 'Landscapes', location: 'Karoo', img: pic('ga-road'), hours: 36, buyNow: 1000, tags: ['road', 'desert', 'travel', 'road trip', 'northern cape'] },
+  { id: 10, title: 'Camps Bay Waves', collection: 'Nature', location: 'Cape Town', img: pic('ga-waves'), hours: 40, buyNow: 1150, tags: ['ocean', 'beach', 'sea', 'waves', 'summer', 'western cape'] },
+  { id: 11, title: 'Jacaranda Season', collection: 'Nature', location: 'Pretoria', img: pic('ga-jacaranda'), hours: 18, buyNow: 850, tags: ['flowers', 'purple', 'spring', 'trees', 'gauteng'] },
+  { id: 12, title: 'Soweto Sunday', collection: 'Cityscapes', location: 'Soweto', img: pic('ga-soweto'), hours: 54, buyNow: 950, tags: ['street', 'people', 'culture', 'township', 'gauteng'] },
+].map((p) => ({ ...p, photographer: HOUSE, endsAt: Date.now() + p.hours * HOUR }))
+
+export const SORTS = [
+  { id: 'ending', label: 'Ending soon' },
+  { id: 'newest', label: 'Newest' },
+  { id: 'price-low', label: 'Price: low to high' },
+  { id: 'price-high', label: 'Price: high to low' },
+  { id: 'bids', label: 'Most bids' },
+]
+
+export const POPULAR_SEARCHES = ['Table Mountain', 'Sunset', 'Safari', 'Ocean', 'Cape Town', 'Joburg', 'Portrait', 'Flowers']
+
+/* ---------- other places to sell (outside links) ---------- */
+// Shares are rough and change often: check each site's current contributor terms.
+export const STOCK_SITES = [
+  { name: 'Shutterstock', url: 'https://submit.shutterstock.com/', share: 'About 15–40%', note: 'One of the biggest audiences. Earnings grow with volume.' },
+  { name: 'Adobe Stock', url: 'https://contributor.stock.adobe.com/', share: 'About 15–40%', note: 'Sold inside Adobe apps like Photoshop and Lightroom.' },
+  { name: 'iStock / Getty Images', url: 'https://www.istockphoto.com/sell-stock-photos', share: 'About 15–40%', note: 'Huge business buyer base. Non-exclusive uploads allowed.' },
+  { name: 'Alamy', url: 'https://www.alamy.com/contributor/', share: 'About 15–40%', note: 'Strong for editorial, travel and news images.' },
+  { name: 'Stocksy', url: 'https://www.stocksy.com/', share: 'Higher per sale', note: 'Selective, by application. Pays better per sale.' },
+  { name: '500px', url: 'https://500px.com/', share: 'Varies', note: 'Photo community with licensing built in.' },
+  { name: 'Picfair', url: 'https://www.picfair.com/', share: 'You set the price', note: 'Sell under your own name and set your own prices.' },
+]
 
 export const rand = (n) => `R${Math.round(Number(n)).toLocaleString('en-ZA')}`
 

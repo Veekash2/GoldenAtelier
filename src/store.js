@@ -7,6 +7,7 @@ const KEY = 'ga-store-v2'
 
 const fresh = () => ({
   name: '',
+  email: '',
   member: null, // membership id
   orders: [],
   auctions: Object.fromEntries(PHOTOS.map((p) => [p.id, { endsAt: p.endsAt, bids: [], sold: null }])),
@@ -102,9 +103,17 @@ export function useStore() {
     })
   }
 
+  const markPaid = (ids, reference) =>
+    setState((s) => ({
+      ...s,
+      orders: s.orders.map((o) => (ids.includes(o.id) ? { ...o, paid: true, reference } : o)),
+    }))
+
+  const setEmail = (email) => setState((s) => ({ ...s, email }))
+
   const join = (id) => setState((s) => ({ ...s, member: id }))
   const leave = () => setState((s) => ({ ...s, member: null }))
   const reset = () => setState(fresh())
 
-  return { state, member, setName, addOrder, removeOrder, placeBid, buyNow, join, leave, reset }
+  return { state, member, setName, setEmail, addOrder, removeOrder, markPaid, placeBid, buyNow, join, leave, reset }
 }

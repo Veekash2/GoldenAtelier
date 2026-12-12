@@ -1098,3 +1098,72 @@ button.nav-cta {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ---------- PayFast checkout ---------- */
+.modal.checkout {
+  grid-template-columns: 1fr;
+  width: min(560px, 100%);
+}
+.btn.payfast {
+  background: var(--green);
+  color: var(--gold);
+  border: 1px solid var(--gold);
+}
+.btn.payfast:hover {
+  background: var(--green-deep);
+}
+.pf-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border-left: 3px solid var(--gold);
+  border-radius: 0;
+  background: #fff;
+  font-size: 0.9rem;
+}
+.pf-notice code {
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+.pf-fields {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 18px;
+  font-size: 0.8rem;
+}
+.pf-fields th,
+.pf-fields td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #e6dcc6;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-all;
+}
+.pf-fields th {
+  width: 38%;
+  font-family: var(--sans);
+  font-weight: 500;
+  color: var(--green);
+}
+.sent.plain {
+  border: none;
+  background: none;
+}
+.pay-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 5vw;
+  background: #2d6a43;
+  color: #fff;
+}
+.pay-banner.cancelled {
+  background: #8a2f1e;
+}
+.pay-banner .link {
+  margin: 0;
+  color: #fff;
+  font-size: 1.4rem;
+}

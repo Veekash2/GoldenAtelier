@@ -6,6 +6,7 @@ import {
   EVENT_TYPES, PORTFOLIO, PROVINCES,
 } from './photos.js'
 import { useStore, topBid, minNext, isClosed, buyNowOpen, statusFor } from './store.js'
+import { isConnected, endpoint, orderPayment, membershipPayment, submitToPayFast } from './payfast.js'
 import './App.css'
 
 /* ---------- helpers ---------- */
@@ -443,14 +444,159 @@ function PhotoModal({ photo, store, now, onClose, initialTab = 'bid' }) {
   )
 }
 
+/* ---------- PayFast checkout ---------- */
+
+// checkout = { type: 'order' } or { type: 'membership', plan }
+function Checkout({ checkout, store, onClose }) {
+  useEscape(onClose)
+  const unpaid = store.state.orders.filter((o) => !o.paid)
+  const isMember = checkout.type === 'membership'
+  const plan = checkout.plan
+  const [email, setEmail] = useState(store.state.email || '')
+  const [errors, setErrors] = useState({})
+  const [preview, setPreview] = useState(null)
+  const [done, setDone] = useState(false)
+  const name = store.state.name
+
+  const total = isMember ? plan.price : unpaid.reduce((s, o) => s + o.price, 0)
+
+  const pay = (e) => {
+    e.preventDefault()
+    const errs = {}
+    if (!name.trim()) errs.name = 'Enter your name'
+    if (!/^\S+@\S+\.\S+$/.test(email)) errs.email = 'Enter a valid email for your receipt'
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+    store.setEmail(email)
+    const fields = isMember
+      ? membershipPayment({ buyer: name, email, plan })
+      : orderPayment({ buyer: name, email, orders: unpaid })
+    if (isConnected()) submitToPayFast(fields)
+    else setPreview(fields)
+  }
+
+  const simulate = () => {
+    if (isMember) store.join(plan.id)
+    else store.markPaid(unpaid.map((o) => o.id), preview.m_payment_id)
+    setDone(true)
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal checkout" role="dialog" aria-modal="true" aria-label="Checkout" onClick={(e) => e.stopPropagation()}>
+        <button className="close" onClick={onClose} aria-label="Close">×</button>
+        <div className="modal-body">
+          <span className="eyebrow">Secure checkout</span>
+          <h2>{isMember ? `${plan.title} membership` : 'Pay for your order'}</h2>
+
+          {done ? (
+            <div className="sent plain">
+              <Logo size={100} />
+              <p>{isMember ? `Welcome, ${plan.title} member!` : 'Payment received. Thank you!'}</p>
+              <p className="muted small">Demo only: no real payment was made.</p>
+              <button className="btn gold" onClick={onClose}>Done</button>
+            </div>
+          ) : preview ? (
+            <>
+              <div className="pf-notice">
+                <strong>PayFast is not connected yet</strong>
+                <span>
+                  The site is using placeholder settings, so nothing was sent. When connected, these fields are posted
+                  to <code>{endpoint()}</code>.
+                </span>
+              </div>
+              <table className="pf-fields">
+                <tbody>
+                  {Object.entries(preview).map(([k, v]) => (
+                    <tr key={k}>
+                      <th>{k}</th>
+                      <td>{v}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="btn green wide" onClick={simulate}>Simulate a successful payment (demo)</button>
+              <button className="link" onClick={() => setPreview(null)}>← Back</button>
+            </>
+          ) : (
+            <form onSubmit={pay} noValidate>
+              <ul className="orders">
+                {isMember ? (
+                  <li>
+                    <div>
+                      <span className="eyebrow">Monthly subscription</span>
+                      <strong>{plan.title}</strong>
+                      <span className="muted small">Billed monthly until you cancel</span>
+                    </div>
+                    <span>{rand(plan.price)}/month</span>
+                  </li>
+                ) : (
+                  unpaid.map((o) => (
+                    <li key={o.id}>
+                      <div>
+                        <span className="eyebrow">{o.kind}</span>
+                        <strong>{o.title}</strong>
+                        <span className="muted small">{o.detail}</span>
+                      </div>
+                      <span>{rand(o.price)}</span>
+                    </li>
+                  ))
+                )}
+              </ul>
+              <div className="total">
+                <span>{isMember ? 'First payment today' : 'Total'}</span>
+                <strong>{rand(total)}</strong>
+              </div>
+              <label className="field">
+                Full name
+                <input value={name} onChange={(e) => { store.setName(e.target.value); setErrors({ ...errors, name: undefined }) }} />
+                {errors.name && <span className="error">{errors.name}</span>}
+              </label>
+              <label className="field">
+                Email for your receipt
+                <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrors({ ...errors, email: undefined }) }} />
+                {errors.email && <span className="error">{errors.email}</span>}
+              </label>
+              <button className="btn payfast wide" type="submit">
+                Pay {rand(total)} with PayFast
+              </button>
+              <p className="muted small center">
+                Card, Instant EFT, SnapScan, Zapper and more via PayFast.
+                {!isConnected() && ' (Placeholder mode: no payment will be taken.)'}
+              </p>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PaymentBanner() {
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get('payment'))
+  if (!status) return null
+  const dismiss = () => {
+    window.history.replaceState(null, '', window.location.pathname)
+    setStatus(null)
+  }
+  return (
+    <div className={`pay-banner ${status}`} role="status">
+      {status === 'success'
+        ? 'Payment complete. Thank you! A receipt from PayFast is on its way to your email.'
+        : 'Payment cancelled. Nothing was charged. Your order is still in My profile.'}
+      <button className="link" onClick={dismiss} aria-label="Dismiss">×</button>
+    </div>
+  )
+}
+
 /* ---------- profile ---------- */
 
-function Profile({ store, open, onClose, onOpenPhoto, now }) {
+function Profile({ store, open, onClose, onOpenPhoto, onCheckout, now }) {
   const { name, auctions, orders } = store.state
   const trimmed = name.trim()
   const rows = PHOTOS.map((p) => ({ p, a: auctions[p.id], st: statusFor(auctions[p.id], trimmed, now) })).filter((r) => r.st)
   const myTop = (a) => a.bids.find((b) => b.name === trimmed)?.amount
-  const total = orders.reduce((s, o) => s + o.price, 0)
+  const total = orders.filter((o) => !o.paid).reduce((s, o) => s + o.price, 0)
 
   return (
     <>
@@ -525,20 +671,30 @@ function Profile({ store, open, onClose, onOpenPhoto, now }) {
                   </div>
                   <div className="bid-side">
                     <span>{rand(o.price)}</span>
-                    {o.kind !== 'Original' && (
-                      <button className="link small" onClick={() => store.removeOrder(o.id)}>Remove</button>
+                    {o.paid ? (
+                      <span className="badge-status won">Paid</span>
+                    ) : (
+                      o.kind !== 'Original' && (
+                        <button className="link small" onClick={() => store.removeOrder(o.id)}>Remove</button>
+                      )
                     )}
                   </div>
                 </li>
               ))}
             </ul>
-            <div className="total">
-              <span>Total</span>
-              <strong>{rand(total)}</strong>
-            </div>
-            <button className="btn gold wide" disabled title="Connect PayFast or Yoco to take payments">
-              Checkout (payments not connected yet)
-            </button>
+            {total > 0 ? (
+              <>
+                <div className="total">
+                  <span>To pay</span>
+                  <strong>{rand(total)}</strong>
+                </div>
+                <button className="btn payfast wide" onClick={onCheckout}>
+                  Checkout with PayFast
+                </button>
+              </>
+            ) : (
+              <p className="ok small">All orders paid.</p>
+            )}
           </>
         )}
 
@@ -574,7 +730,7 @@ function Licensing() {
   )
 }
 
-function Membership({ store }) {
+function Membership({ store, onSubscribe }) {
   return (
     <section className="membership" id="membership">
       <h2 className="section-title light">Monthly membership</h2>
@@ -592,14 +748,14 @@ function Membership({ store }) {
               <ul>
                 {m.perks.map((p) => <li key={p}>{p}</li>)}
               </ul>
-              <button className={current ? 'btn outline wide' : 'btn gold wide'} onClick={() => (current ? store.leave() : store.join(m.id))}>
+              <button className={current ? 'btn outline wide' : 'btn gold wide'} onClick={() => (current ? store.leave() : onSubscribe(m))}>
                 {current ? 'Current plan · cancel' : `Join ${m.title}`}
               </button>
             </div>
           )
         })}
       </div>
-      <p className="muted small center">Demo: joining saves to this browser only. Recurring billing needs PayFast subscriptions or similar.</p>
+      <p className="muted small center">Monthly billing through PayFast subscriptions. Cancel any time.</p>
     </section>
   )
 }
@@ -764,6 +920,7 @@ export default function App() {
   const store = useStore()
   const [open, setOpen] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [checkout, setCheckout] = useState(null)
 
   const name = store.state.name.trim()
   const alerts = PHOTOS.filter((p) => {
@@ -774,12 +931,13 @@ export default function App() {
   return (
     <>
       <Header alerts={alerts} member={store.member} onProfile={() => setProfileOpen(true)} />
+      <PaymentBanner />
       <main>
         <Hero />
         <HowItWorks />
         <Auctions store={store} onOpen={setOpen} now={now} />
         <Licensing />
-        <Membership store={store} />
+        <Membership store={store} onSubscribe={(plan) => setCheckout({ type: 'membership', plan })} />
         <Workshops store={store} />
         <Events />
         <BookingForm />
@@ -815,7 +973,12 @@ export default function App() {
           setProfileOpen(false)
           setOpen(p)
         }}
+        onCheckout={() => {
+          setProfileOpen(false)
+          setCheckout({ type: 'order' })
+        }}
       />
+      {checkout && <Checkout checkout={checkout} store={store} onClose={() => setCheckout(null)} />}
     </>
   )
 }
